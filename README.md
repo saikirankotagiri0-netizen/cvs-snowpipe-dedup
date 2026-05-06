@@ -13,3 +13,54 @@ This repo handles both cases. Bronze stays append-only so nothing gets lost. Sil
 ---
 
 ## How it works
+
+    Bronze (append-only)
+            |
+            v
+      drop_exact_dupes()     -- exact same row? drop it
+            |
+            v
+      split_conflicts()      -- same claim_id, different amounts?
+            |                   keep latest in Silver
+            |                   send older version to review_queue
+            v
+    Silver (one row per claim_id)
+
+---
+
+## Structure
+
+    cvs-snowpipe-dedup/
+    data/
+        generate_cvs_data.py   -- generates test data with both dupe types injected
+    src/silver/
+        dedup.py               -- the actual dedup logic
+    tests/
+        test_dedup.py          -- tests written around real scenarios
+    requirements.txt
+
+---
+
+## Running it
+
+    pip install -r requirements.txt
+    python data/generate_cvs_data.py
+    pytest tests/ -v
+
+---
+
+## A few decisions worth noting
+
+**Why keep Bronze append-only?**
+If a claim gets flagged in an audit 3 months later, you need to see exactly what Snowpipe delivered and when. Overwriting Bronze makes that impossible.
+
+**Why send Type B to a review queue instead of just taking the latest?**
+A $85 to $60 correction on a paid claim affects member cost-sharing. That's not something you want silently overwritten - the claims team needs to sign off on it.
+
+---
+
+## Stack
+
+- PySpark 3.5 + Delta Lake 3.1
+- Kafka / Kinesis / Snowpipe (simulated in data generator)
+- Pytest with local Spark session
